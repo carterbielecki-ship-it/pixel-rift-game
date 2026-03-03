@@ -1,0 +1,724 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pixel Rift: Final Core</title>
+  <style>
+    :root {
+      --bg-a: #0f1f2e;
+      --bg-b: #25123f;
+      --panel: #101016;
+      --panel-border: #2f466d;
+      --ink: #d9f7ff;
+      --accent: #ffe066;
+      --good: #79ff9e;
+      --bad: #ff6b6b;
+      --ui-shadow: #08121f;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      min-height: 100%;
+      font-family: "Trebuchet MS", "Verdana", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 20% 10%, #29496f 0%, transparent 35%),
+        radial-gradient(circle at 80% 80%, #3d1f5b 0%, transparent 40%),
+        linear-gradient(140deg, var(--bg-a), var(--bg-b));
+    }
+
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .shell {
+      width: min(980px, 100%);
+      border: 4px solid var(--panel-border);
+      background: linear-gradient(180deg, #0a0a10, var(--panel));
+      box-shadow:
+        0 0 0 3px #090914,
+        0 16px 40px rgba(0, 0, 0, 0.5);
+      padding: 18px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .title {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.2rem, 3vw, 2rem);
+      letter-spacing: 1px;
+      color: var(--accent);
+      text-shadow: 2px 2px 0 #6b4e00;
+    }
+
+    .subtitle {
+      margin: 0;
+      opacity: 0.88;
+      font-size: 0.95rem;
+    }
+
+    .hud {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .card {
+      background: #141a26;
+      border: 2px solid #2d3e56;
+      padding: 8px 10px;
+      min-height: 54px;
+      box-shadow: inset 0 -2px 0 #0a0f16;
+    }
+
+    .k {
+      margin: 0;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      opacity: 0.8;
+      letter-spacing: 0.8px;
+    }
+
+    .v {
+      margin: 3px 0 0;
+      font-weight: 700;
+      font-size: 1rem;
+    }
+
+    .playfield-wrap {
+      border: 4px solid #223347;
+      background: #0b1118;
+      padding: 10px;
+      box-shadow: inset 0 0 0 2px #09111a;
+      overflow: auto;
+    }
+
+    canvas {
+      display: block;
+      margin: 0 auto;
+      border: 3px solid #3f597a;
+      background: #0b1220;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      max-width: 100%;
+      height: auto;
+    }
+
+    .controls {
+      margin: 0;
+      padding: 10px 12px;
+      background: #101928;
+      border: 2px solid #304663;
+      font-size: 0.93rem;
+      line-height: 1.3;
+      box-shadow: 0 3px 0 var(--ui-shadow);
+    }
+
+    .controls b {
+      color: #fff2a8;
+    }
+
+    @media (max-width: 720px) {
+      .hud {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      body {
+        padding: 10px;
+      }
+
+      .shell {
+        padding: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="title">
+      <h1>Pixel Rift: Final Core</h1>
+      <p class="subtitle">Clear 3 stages, survive the boss, seal the rift.</p>
+    </header>
+
+    <section class="hud" aria-label="Game HUD">
+      <div class="card"><p class="k">Stage</p><p class="v" id="hud-stage">1</p></div>
+      <div class="card"><p class="k">Lives</p><p class="v" id="hud-lives">3</p></div>
+      <div class="card"><p class="k">Score</p><p class="v" id="hud-score">0</p></div>
+      <div class="card"><p class="k">Objective</p><p class="v" id="hud-objective">Defeat 8 drones</p></div>
+    </section>
+
+    <section class="playfield-wrap">
+      <canvas id="game" width="640" height="360" aria-label="Game canvas"></canvas>
+    </section>
+
+    <p class="controls">
+      <b>Controls:</b> Move with <b>Arrow Keys / WASD</b>, fire with <b>Space</b>, dash with <b>Shift</b> (brief invulnerability). Press <b>Enter</b> after victory or defeat to restart.
+    </p>
+  </main>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+
+    const hudStage = document.getElementById('hud-stage');
+    const hudLives = document.getElementById('hud-lives');
+    const hudScore = document.getElementById('hud-score');
+    const hudObjective = document.getElementById('hud-objective');
+
+    const W = canvas.width;
+    const H = canvas.height;
+
+    const keys = new Set();
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      keys.add(k);
+      if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(k)) e.preventDefault();
+    });
+    window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const rand = (a, b) => a + Math.random() * (b - a);
+
+    const starField = Array.from({ length: 85 }, () => ({
+      x: rand(0, W),
+      y: rand(0, H),
+      z: Math.floor(rand(1, 4)),
+      drift: rand(0.1, 0.35)
+    }));
+
+    const game = {
+      mode: 'play',
+      stage: 1,
+      score: 0,
+      defeated: 0,
+      goal: 8,
+      lastTime: 0,
+      stageTimer: 0,
+      enemySpawnTimer: 0,
+      enemyBullets: [],
+      particles: [],
+      boss: null,
+      overlayTimer: 120
+    };
+
+    const player = {
+      x: 84,
+      y: H / 2,
+      w: 16,
+      h: 16,
+      speed: 2.1,
+      lives: 3,
+      shootCd: 0,
+      invuln: 0,
+      dashCd: 0,
+      dashTime: 0,
+      bullets: []
+    };
+
+    const enemies = [];
+
+    function resetGame() {
+      game.mode = 'play';
+      game.stage = 1;
+      game.score = 0;
+      game.defeated = 0;
+      game.goal = 8;
+      game.stageTimer = 0;
+      game.enemySpawnTimer = 0;
+      game.enemyBullets = [];
+      game.particles = [];
+      game.boss = null;
+      game.overlayTimer = 120;
+      enemies.length = 0;
+
+      player.x = 84;
+      player.y = H / 2;
+      player.lives = 3;
+      player.bullets = [];
+      player.shootCd = 0;
+      player.invuln = 0;
+      player.dashCd = 0;
+      player.dashTime = 0;
+    }
+
+    function spawnEnemy() {
+      let hp = 2;
+      let speed = rand(0.7, 1.1);
+      if (game.stage === 2) {
+        hp = 3;
+        speed = rand(1.0, 1.45);
+      } else if (game.stage === 3) {
+        hp = 4;
+        speed = rand(1.2, 1.7);
+      }
+
+      enemies.push({
+        x: W + rand(0, 30),
+        y: rand(20, H - 20),
+        w: 14,
+        h: 14,
+        hp,
+        t: rand(0, Math.PI * 2),
+        speed,
+        shootCd: rand(55, 120)
+      });
+    }
+
+    function spawnBoss() {
+      game.boss = {
+        x: W - 120,
+        y: H / 2 - 34,
+        w: 72,
+        h: 68,
+        hp: 90,
+        maxHp: 90,
+        t: 0,
+        pattern: 0,
+        patternTime: 0,
+        burstCd: 45
+      };
+    }
+
+    function rectsOverlap(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    function hitPlayer() {
+      if (player.invuln > 0 || game.mode !== 'play') return;
+      player.lives -= 1;
+      player.invuln = 90;
+
+      for (let i = 0; i < 18; i++) {
+        game.particles.push({
+          x: player.x + player.w / 2,
+          y: player.y + player.h / 2,
+          dx: rand(-2.2, 2.2),
+          dy: rand(-2.2, 2.2),
+          life: rand(14, 34),
+          c: '#ff8f8f'
+        });
+      }
+
+      if (player.lives <= 0) {
+        game.mode = 'lose';
+        game.overlayTimer = 0;
+      }
+    }
+
+    function shootPlayer() {
+      if (player.shootCd > 0 || game.mode !== 'play') return;
+      player.shootCd = 10;
+      player.bullets.push({
+        x: player.x + player.w - 1,
+        y: player.y + player.h / 2 - 1,
+        w: 6,
+        h: 3,
+        dx: 4.2
+      });
+    }
+
+    function fireEnemyBullet(x, y, vx, vy) {
+      game.enemyBullets.push({ x, y, w: 4, h: 4, dx: vx, dy: vy });
+    }
+
+    function update(dt) {
+      if (game.mode === 'win' || game.mode === 'lose') {
+        game.overlayTimer += dt;
+        if (keys.has('enter')) resetGame();
+        return;
+      }
+
+      game.stageTimer += dt;
+      if (player.shootCd > 0) player.shootCd -= dt;
+      if (player.invuln > 0) player.invuln -= dt;
+      if (player.dashCd > 0) player.dashCd -= dt;
+      if (player.dashTime > 0) player.dashTime -= dt;
+
+      let vx = 0;
+      let vy = 0;
+      const up = keys.has('arrowup') || keys.has('w');
+      const down = keys.has('arrowdown') || keys.has('s');
+      const left = keys.has('arrowleft') || keys.has('a');
+      const right = keys.has('arrowright') || keys.has('d');
+
+      if (up) vy -= 1;
+      if (down) vy += 1;
+      if (left) vx -= 1;
+      if (right) vx += 1;
+
+      const dash = keys.has('shift');
+      if (dash && player.dashCd <= 0 && (vx || vy)) {
+        player.dashTime = 9;
+        player.dashCd = 120;
+        player.invuln = Math.max(player.invuln, 16);
+      }
+
+      const mag = Math.hypot(vx, vy) || 1;
+      const speed = player.speed * (player.dashTime > 0 ? 2.1 : 1);
+      player.x += (vx / mag) * speed * dt;
+      player.y += (vy / mag) * speed * dt;
+
+      player.x = clamp(player.x, 6, W - player.w - 6);
+      player.y = clamp(player.y, 6, H - player.h - 6);
+
+      if (keys.has(' ')) shootPlayer();
+
+      for (const b of player.bullets) b.x += b.dx * dt;
+      player.bullets = player.bullets.filter((b) => b.x < W + 20);
+
+      if (game.stage <= 3) {
+        game.enemySpawnTimer -= dt;
+        const spawnRate = game.stage === 1 ? 42 : game.stage === 2 ? 32 : 24;
+        if (game.enemySpawnTimer <= 0 && game.defeated < game.goal) {
+          game.enemySpawnTimer = spawnRate + rand(-8, 10);
+          spawnEnemy();
+        }
+      }
+
+      for (const e of enemies) {
+        e.t += 0.06 * dt;
+        e.x -= e.speed * dt;
+        e.y += Math.sin(e.t) * 0.8;
+        e.shootCd -= dt;
+
+        if (e.shootCd <= 0 && e.x > player.x) {
+          e.shootCd = rand(70, 140) - game.stage * 9;
+          const dx = player.x - e.x;
+          const dy = player.y - e.y;
+          const m = Math.hypot(dx, dy) || 1;
+          const bulletSpeed = game.stage >= 3 ? 2.6 : 2.2;
+          fireEnemyBullet(e.x, e.y + e.h / 2, (dx / m) * bulletSpeed, (dy / m) * bulletSpeed);
+        }
+      }
+
+      if (game.stage === 4 && !game.boss) spawnBoss();
+      if (game.boss) {
+        const b = game.boss;
+        b.t += 0.04 * dt;
+        b.patternTime += dt;
+        b.y = clamp(H / 2 - 34 + Math.sin(b.t) * 44, 12, H - b.h - 12);
+        b.burstCd -= dt;
+
+        if (b.patternTime > 160) {
+          b.patternTime = 0;
+          b.pattern = (b.pattern + 1) % 3;
+        }
+
+        if (b.burstCd <= 0) {
+          b.burstCd = b.pattern === 0 ? 24 : b.pattern === 1 ? 16 : 40;
+          if (b.pattern === 0) {
+            for (let i = -1; i <= 1; i++) {
+              fireEnemyBullet(b.x, b.y + b.h / 2 + i * 10, -2.4, i * 0.45);
+            }
+          } else if (b.pattern === 1) {
+            for (let i = 0; i < 8; i++) {
+              const ang = (Math.PI * 2 * i) / 8 + b.t;
+              fireEnemyBullet(b.x + b.w / 2, b.y + b.h / 2, Math.cos(ang) * 1.8, Math.sin(ang) * 1.8);
+            }
+          } else {
+            const dx = player.x - b.x;
+            const dy = player.y - b.y;
+            const m = Math.hypot(dx, dy) || 1;
+            fireEnemyBullet(b.x, b.y + b.h / 2, (dx / m) * 3.2, (dy / m) * 3.2);
+          }
+        }
+      }
+
+      for (const eb of game.enemyBullets) {
+        eb.x += eb.dx * dt;
+        eb.y += eb.dy * dt;
+      }
+      game.enemyBullets = game.enemyBullets.filter((eb) => eb.x > -20 && eb.x < W + 20 && eb.y > -20 && eb.y < H + 20);
+
+      for (const p of game.particles) {
+        p.x += p.dx * dt;
+        p.y += p.dy * dt;
+        p.life -= dt;
+      }
+      game.particles = game.particles.filter((p) => p.life > 0);
+
+      for (const pb of player.bullets) {
+        for (const e of enemies) {
+          if (e.hp > 0 && rectsOverlap(pb, e)) {
+            pb.x = W + 999;
+            e.hp -= 1;
+            game.particles.push({ x: pb.x, y: pb.y, dx: rand(-1.2, 1.2), dy: rand(-1.2, 1.2), life: 16, c: '#ffd37a' });
+            if (e.hp <= 0) {
+              game.score += 80;
+              game.defeated += 1;
+              for (let i = 0; i < 8; i++) {
+                game.particles.push({ x: e.x + 7, y: e.y + 7, dx: rand(-2, 2), dy: rand(-2, 2), life: rand(14, 30), c: '#ffc982' });
+              }
+            }
+          }
+        }
+
+        if (game.boss && rectsOverlap(pb, game.boss)) {
+          pb.x = W + 999;
+          game.boss.hp -= 1;
+          game.score += 6;
+          for (let i = 0; i < 2; i++) {
+            game.particles.push({ x: pb.x, y: pb.y, dx: rand(-0.8, 0.8), dy: rand(-0.8, 0.8), life: 18, c: '#ffe699' });
+          }
+        }
+      }
+
+      for (const e of enemies) {
+        if (e.hp > 0 && rectsOverlap(player, e)) {
+          e.hp = 0;
+          hitPlayer();
+        }
+      }
+
+      for (const eb of game.enemyBullets) {
+        if (rectsOverlap(player, eb)) {
+          eb.x = -100;
+          hitPlayer();
+        }
+      }
+
+      for (const e of enemies) {
+        if (e.x + e.w < 0 && e.hp > 0) {
+          e.hp = 0;
+          hitPlayer();
+        }
+      }
+
+      enemies.splice(0, enemies.length, ...enemies.filter((e) => e.hp > 0 && e.x > -40));
+
+      if (game.stage <= 3 && game.defeated >= game.goal && enemies.length === 0) {
+        game.stage += 1;
+        game.defeated = 0;
+        game.enemySpawnTimer = 45;
+        game.stageTimer = 0;
+        if (game.stage === 2) game.goal = 12;
+        if (game.stage === 3) game.goal = 16;
+        if (game.stage === 4) game.goal = 1;
+      }
+
+      if (game.boss && game.boss.hp <= 0) {
+        game.mode = 'win';
+        game.overlayTimer = 0;
+      }
+    }
+
+    function drawPixelShip(x, y, blink) {
+      const px = 2;
+      const body = '#6fc8ff';
+      const edge = '#d7f2ff';
+      const dark = '#2f5b7a';
+
+      const map = [
+        '...11...',
+        '..1221..',
+        '.123321.',
+        '12344321',
+        '.123321.',
+        '..1221..',
+        '...11...'
+      ];
+
+      for (let r = 0; r < map.length; r++) {
+        for (let c = 0; c < map[r].length; c++) {
+          const ch = map[r][c];
+          if (ch === '.') continue;
+          if (ch === '1') ctx.fillStyle = edge;
+          if (ch === '2') ctx.fillStyle = body;
+          if (ch === '3') ctx.fillStyle = dark;
+          if (ch === '4') ctx.fillStyle = blink ? '#fff4ae' : '#ffb1b1';
+          ctx.fillRect(Math.floor(x + c * px), Math.floor(y + r * px), px, px);
+        }
+      }
+    }
+
+    function drawEnemy(e) {
+      const px = 2;
+      const x = Math.floor(e.x);
+      const y = Math.floor(e.y);
+      const shade = e.hp >= 4 ? '#ff8370' : e.hp === 3 ? '#ff9f7c' : '#ffd48c';
+      const map = [
+        '..11..',
+        '.1221.',
+        '123321',
+        '123321',
+        '.1221.',
+        '..11..'
+      ];
+
+      for (let r = 0; r < map.length; r++) {
+        for (let c = 0; c < map[r].length; c++) {
+          const ch = map[r][c];
+          if (ch === '.') continue;
+          ctx.fillStyle = ch === '1' ? '#ffe8c2' : ch === '2' ? shade : '#7d2e26';
+          ctx.fillRect(x + c * px, y + r * px, px, px);
+        }
+      }
+    }
+
+    function drawBoss(b) {
+      const x = Math.floor(b.x);
+      const y = Math.floor(b.y);
+      ctx.fillStyle = '#4f2248';
+      ctx.fillRect(x, y + 8, b.w, b.h - 16);
+      ctx.fillStyle = '#8a3f67';
+      ctx.fillRect(x + 6, y, b.w - 12, b.h);
+      ctx.fillStyle = '#ffd77f';
+      ctx.fillRect(x + 18, y + 18, 8, 8);
+      ctx.fillRect(x + b.w - 26, y + 18, 8, 8);
+      ctx.fillStyle = '#2a1624';
+      ctx.fillRect(x + 24, y + 34, b.w - 48, 10);
+
+      const hpPct = clamp(b.hp / b.maxHp, 0, 1);
+      ctx.fillStyle = '#241225';
+      ctx.fillRect(20, 10, W - 40, 10);
+      ctx.fillStyle = '#7eff8f';
+      ctx.fillRect(21, 11, (W - 42) * hpPct, 8);
+      ctx.strokeStyle = '#f6b8de';
+      ctx.strokeRect(20, 10, W - 40, 10);
+    }
+
+    function drawBackdrop() {
+      for (const s of starField) {
+        s.x -= s.drift;
+        if (s.x < -2) {
+          s.x = W + 2;
+          s.y = rand(0, H);
+        }
+        ctx.fillStyle = s.z === 1 ? '#6f8099' : s.z === 2 ? '#a9bfd9' : '#f0f7ff';
+        ctx.fillRect(Math.floor(s.x), Math.floor(s.y), s.z, s.z);
+      }
+
+      ctx.fillStyle = 'rgba(130, 77, 160, 0.08)';
+      for (let i = 0; i < 6; i++) {
+        ctx.fillRect((i * 120 + (game.stageTimer * 0.4) % 120) % W, 0, 3, H);
+      }
+
+      const gridY = H - 34;
+      ctx.fillStyle = '#102034';
+      ctx.fillRect(0, gridY, W, H - gridY);
+      for (let x = 0; x < W; x += 16) {
+        ctx.fillStyle = x % 32 === 0 ? '#1f3a58' : '#173049';
+        ctx.fillRect(x, gridY, 2, H - gridY);
+      }
+      for (let y = gridY; y < H; y += 8) {
+        ctx.fillStyle = '#1b3552';
+        ctx.fillRect(0, y, W, 1);
+      }
+    }
+
+    function drawUIOverlay() {
+      if (game.mode === 'play' && game.stage <= 3 && game.stageTimer < 90) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.fillRect(154, 142, 332, 66);
+        ctx.strokeStyle = '#77b9ff';
+        ctx.strokeRect(154, 142, 332, 66);
+        ctx.fillStyle = '#d7f1ff';
+        ctx.font = 'bold 16px monospace';
+        ctx.fillText('STAGE ' + game.stage, 280, 166);
+        const txt = game.stage === 1 ? 'DRONE SWARM' : game.stage === 2 ? 'HUNTER WAVE' : 'SIEGE FLEET';
+        ctx.fillStyle = '#fff3af';
+        ctx.fillText(txt, 252, 188);
+      }
+
+      if (game.mode === 'play' && game.stage === 4 && game.overlayTimer < 120) {
+        game.overlayTimer += 1;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.fillRect(126, 132, 388, 86);
+        ctx.strokeStyle = '#ffb5d3';
+        ctx.strokeRect(126, 132, 388, 86);
+        ctx.fillStyle = '#ffdff0';
+        ctx.font = 'bold 18px monospace';
+        ctx.fillText('FINAL CHALLENGE: THE RIFT CORE', 152, 170);
+        ctx.fillStyle = '#fff2a5';
+        ctx.fillText('Survive patterns and destroy the core!', 162, 196);
+      }
+
+      if (game.mode === 'win' || game.mode === 'lose') {
+        ctx.fillStyle = 'rgba(6, 8, 12, 0.72)';
+        ctx.fillRect(0, 0, W, H);
+
+        ctx.strokeStyle = game.mode === 'win' ? '#8bffb0' : '#ff8b8b';
+        ctx.strokeRect(130, 106, 380, 150);
+        ctx.fillStyle = game.mode === 'win' ? '#c9ffd8' : '#ffd6d6';
+        ctx.font = 'bold 24px monospace';
+        ctx.fillText(game.mode === 'win' ? 'RIFT SEALED' : 'MISSION FAILED', 220, 156);
+        ctx.fillStyle = '#f8f0bf';
+        ctx.font = '16px monospace';
+        ctx.fillText('Final Score: ' + game.score, 248, 188);
+        ctx.fillText('Press Enter to restart', 216, 216);
+      }
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, W, H);
+      drawBackdrop();
+
+      for (const b of player.bullets) {
+        ctx.fillStyle = '#fff1a8';
+        ctx.fillRect(Math.floor(b.x), Math.floor(b.y), b.w, b.h);
+      }
+
+      for (const e of enemies) drawEnemy(e);
+
+      if (game.boss) drawBoss(game.boss);
+
+      for (const eb of game.enemyBullets) {
+        ctx.fillStyle = '#ff8d8d';
+        ctx.fillRect(Math.floor(eb.x), Math.floor(eb.y), eb.w, eb.h);
+      }
+
+      if (player.invuln <= 0 || Math.floor(player.invuln / 5) % 2 === 0) {
+        drawPixelShip(player.x, player.y, player.dashTime > 0);
+      }
+
+      for (const p of game.particles) {
+        ctx.fillStyle = p.c;
+        ctx.fillRect(Math.floor(p.x), Math.floor(p.y), 2, 2);
+      }
+
+      drawUIOverlay();
+
+      hudStage.textContent = String(game.stage <= 4 ? game.stage : 4);
+      hudLives.textContent = String(player.lives);
+      hudScore.textContent = String(game.score);
+      if (game.stage <= 3) {
+        hudObjective.textContent = `Defeat ${game.goal - game.defeated} drones`;
+      } else if (game.boss) {
+        hudObjective.textContent = `Boss HP ${Math.max(0, game.boss.hp)}`;
+      } else {
+        hudObjective.textContent = game.mode === 'win' ? 'Rift sealed' : 'Survive';
+      }
+    }
+
+    function loop(ts) {
+      if (!game.lastTime) game.lastTime = ts;
+      const dt = Math.min(2.2, (ts - game.lastTime) / 16.666);
+      game.lastTime = ts;
+
+      update(dt);
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    resetGame();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
